@@ -131,6 +131,30 @@ def read_from_cern_db(partID = None, macID = None, partType = None , cern_db_url
             print(f"ERROR in reading from {cern_db_url.upper()} for partID : {partID} :: {response.status_code}")
         return None
 
+def part_exists_in_cern_db(part_name, cern_db_url = 'hgcapi'):
+    """Direct per-part lookup. Returns True if found (200), False if not found (404), None if undetermined."""
+    try:
+        r = requests.get(f"https://{cern_db_url}.web.cern.ch/part/{part_name}", headers={'Accept': 'application/json'}, timeout=30)
+    except requests.RequestException:
+        return None
+    if r.status_code == 200: return True
+    if r.status_code == 404: return False
+    return None
+
+def filter_parts_not_in_cern_db(part_names, cern_db_url = 'hgcapi', max_workers = 8):
+    """Of `part_names`, return those confirmed absent from the CERN DB. Parts that already exist, or whose
+    lookup could not be determined (network/server error), are left out so nothing is uploaded on uncertainty."""
+    from concurrent.futures import ThreadPoolExecutor
+    names = sorted(part_names)
+    with ThreadPoolExecutor(max_workers = max_workers) as ex:
+        results = list(ex.map(lambda n: part_exists_in_cern_db(n, cern_db_url), names))
+    missing  = {n for n, r in zip(names, results) if r is False}
+    existing = [n for n, r in zip(names, results) if r is True]
+    unknown  = [n for n, r in zip(names, results) if r is None]
+    if existing: print(f"Already exist in {cern_db_url} per direct lookup ({len(existing)}): {existing}")
+    if unknown:  print(f"Lookup failed for {len(unknown)} part(s), skipping them: {unknown}")
+    return missing
+
 def update_yaml_with_checkboxes(xml_list, checkbox_vars):
     if isinstance(xml_list, list):
         return [{k: checkbox_vars[i][k].get() == 1 for k in item.keys()} for i, item in enumerate(xml_list)]

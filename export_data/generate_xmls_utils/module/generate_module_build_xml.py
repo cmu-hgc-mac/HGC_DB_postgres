@@ -61,6 +61,8 @@ async def process_module(conn, yaml_file, xml_file_path, output_dir, date_start,
 
     # Only generate XMLs for modules not yet in the HGCAPI
     module_list = all_modules - api_modules if skip_uploaded else all_modules
+    if skip_uploaded and module_list:  ## confirm each remaining part with a direct per-part lookup
+        module_list = filter_parts_not_in_cern_db(module_list, cern_db_url)
     if not module_list:
         db_label = next((v['dbname'] for v in db_source_dict.values() if v['url'] == cern_db_url), cern_db_url)
         print(f"All modules already present in {db_label}. Nothing to generate.")
